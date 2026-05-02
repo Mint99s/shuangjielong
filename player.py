@@ -41,6 +41,9 @@ class Player(AnimatedSprite):
         self.attack_hitbox = None
         self.has_hit = False
         
+        # 攻击动画计时器（独立于基类动画系统）
+        self.attack_animation_timer = 0.0
+        
         # 输入状态
         self.input_left = False
         self.input_right = False
@@ -50,14 +53,28 @@ class Player(AnimatedSprite):
         self.input_kick = False
         self.input_jump = False
         
+        # 单次按键检测
+        self.prev_input_punch = False
+        self.prev_input_kick = False
+        self.punch_just_pressed = False
+        self.kick_just_pressed = False
+        
         # 分数
         self.score = 0
         self.lives = 3
+        
+        # 攻击超时保护（防止卡死）
+        self.attack_timeout = 0
+        self.MAX_ATTACK_FRAMES = 60
     
     def handle_input(self, keys):
         """处理键盘输入"""
         if self.is_hurt or self.is_dead:
             return
+        
+        # 保存上一帧的攻击输入状态
+        self.prev_input_punch = self.input_punch
+        self.prev_input_kick = self.input_kick
         
         # 移动输入
         self.input_left = keys[pygame.K_LEFT] or keys[pygame.K_a]
@@ -66,16 +83,17 @@ class Player(AnimatedSprite):
         self.input_down = keys[pygame.K_DOWN] or keys[pygame.K_s]
         self.input_jump = keys[pygame.K_SPACE]
         
-        # 攻击输入（单次按下检测需要额外处理，这里简化）
-        if keys[pygame.K_j] or keys[pygame.K_z]:
-            self.input_punch = True
-        else:
-            self.input_punch = False
+        # 攻击输入（持续状态）
+        current_punch = keys[pygame.K_j] or keys[pygame.K_z]
+        current_kick = keys[pygame.K_k] or keys[pygame.K_x]
         
-        if keys[pygame.K_k] or keys[pygame.K_x]:
-            self.input_kick = True
-        else:
-            self.input_kick = False
+        # 单次按下检测（上一帧未按下，当前帧按下）
+        self.punch_just_pressed = current_punch and not self.prev_input_punch
+        self.kick_just_pressed = current_kick and not self.prev_input_kick
+        
+        # 更新持续状态
+        self.input_punch = current_punch
+        self.input_kick = current_kick
     
     def update(self):
         """更新玩家状态"""
@@ -94,6 +112,13 @@ class Player(AnimatedSprite):
                 self.combo_count = 0
                 self.last_attack_type = None
         
+        # 攻击超时保护
+        if self.is_attacking:
+            self.attack_timeout += 1
+            if self.attack_timeout > self.MAX_ATTACK_FRAMES:
+                # 超时强制结束攻击
+                self.force_finish_attack()
+        
         # 受击硬直时不能操作
         if self.is_hurt:
             super().update()
@@ -102,17 +127,19 @@ class Player(AnimatedSprite):
         # 处理攻击
         if self.is_attacking:
             self.update_attack()
-            super().update()
             return
+        
+        # 重置攻击超时计时器
+        self.attack_timeout = 0
         
         # 处理移动
         self.handle_movement()
         
-        # 处理攻击输入
+        # 处理攻击输入（使用单次按下检测）
         if self.attack_cooldown <= 0:
-            if self.input_punch:
+            if self.punch_just_pressed:
                 self.start_punch()
-            elif self.input_kick:
+            elif self.kick_just_pressed:
                 self.start_kick()
         
         # 选择合适的动画
@@ -161,14 +188,22 @@ class Player(AnimatedSprite):
         self.is_attacking = True
         self.attack_type = 'punch'
         self.attack_frame = 0
+        self.attack_animation_timer = 0.0
         self.has_hit = False
         self.velocity_x = 0
-        self.set_animation('punch', loop=False)
+        self.attack_timeout = 0
+        
+        # 设置动画（不循环）
+        self.set_animation('punch', loop=False, speed=ATTACK_ANIM_SPEED)
         
         # 连招检测
         if self.last_attack_type == 'punch' and self.combo_timer > 0:
             self.combo_count += 1
         else:
+            self.combo_count = 1
+        
+        # 限制最大连招数
+        if self.combo_count > COMBO_MAX:
             self.combo_count = 1
         
         self.last_attack_type = 'punch'
@@ -179,9 +214,13 @@ class Player(AnimatedSprite):
         self.is_attacking = True
         self.attack_type = 'kick'
         self.attack_frame = 0
+        self.attack_animation_timer = 0.0
         self.has_hit = False
         self.velocity_x = 0
-        self.set_animation('kick', loop=False)
+        self.attack_timeout = 0
+        
+        # 设置动画（不循环）
+        self.set_animation('kick', loop=False, speed=ATTACK_ANIM_SPEED)
         
         # 连招检测
         if self.last_attack_type == 'kick' and self.combo_timer > 0:
@@ -189,21 +228,27 @@ class Player(AnimatedSprite):
         else:
             self.combo_count = 1
         
+        # 限制最大连招数
+        if self.combo_count > COMBO_MAX:
+            self.combo_count = 1
+        
         self.last_attack_type = 'kick'
         self.combo_timer = COMBO_TIMEOUT
     
     def update_attack(self):
-        """更新攻击状态"""
-        self.animation_timer += self.animation_speed
-        
+        """更新攻击状态（使用独立的动画计时器）"""
         # 获取攻击动画帧
         attack_frames = self.sprite_sheets.get(self.attack_type, [])
-        if not attack_frames:
-            self.finish_attack()
+        if not attack_frames or len(attack_frames) == 0:
+            self.force_finish_attack()
             return
         
-        if self.animation_timer >= 1.0:
-            self.animation_timer = 0.0
+        # 更新独立的攻击动画计时器
+        self.attack_animation_timer += ATTACK_ANIM_SPEED
+        
+        # 检查是否需要推进到下一帧
+        if self.attack_animation_timer >= 1.0:
+            self.attack_animation_timer = 0.0
             self.attack_frame += 1
             
             # 攻击判定帧（中间帧）
@@ -213,8 +258,9 @@ class Player(AnimatedSprite):
             # 攻击结束
             if self.attack_frame >= len(attack_frames):
                 self.finish_attack()
+                return
         
-        # 更新图像
+        # 更新图像（手动管理，不依赖基类动画系统）
         frame_index = min(self.attack_frame, len(attack_frames) - 1)
         self.image = attack_frames[frame_index]
         if self.facing == -1:
@@ -239,16 +285,41 @@ class Player(AnimatedSprite):
         self.attack_hitbox = pygame.Rect(hitbox_x, hitbox_y, attack_width, attack_height)
     
     def finish_attack(self):
-        """结束攻击"""
+        """正常结束攻击"""
         self.is_attacking = False
         self.attack_type = None
         self.attack_hitbox = None
-        self.attack_cooldown = 10  # 攻击后小冷却
+        self.attack_cooldown = 8  # 攻击后小冷却
+        self.attack_frame = 0
+        self.attack_animation_timer = 0.0
+        self.attack_timeout = 0
         
         # 连招结束后重置
         if self.combo_count >= COMBO_MAX:
             self.combo_count = 0
             self.last_attack_type = None
+            self.combo_timer = 0
+        
+        # 重置为idle动画
+        self.set_animation('idle')
+    
+    def force_finish_attack(self):
+        """强制结束攻击（用于超时保护）"""
+        self.is_attacking = False
+        self.attack_type = None
+        self.attack_hitbox = None
+        self.attack_cooldown = 5
+        self.attack_frame = 0
+        self.attack_animation_timer = 0.0
+        self.attack_timeout = 0
+        
+        # 强制重置连招状态
+        self.combo_count = 0
+        self.last_attack_type = None
+        self.combo_timer = 0
+        
+        # 重置为idle动画
+        self.set_animation('idle')
     
     def get_attack_damage(self):
         """获取当前攻击伤害"""
@@ -268,7 +339,6 @@ class Player(AnimatedSprite):
         """拾取武器"""
         self.weapon = weapon_type
         self.weapon_durability = durability
-        # 播放拾取动画或音效
     
     def use_weapon(self):
         """使用武器（消耗耐久）"""
@@ -294,12 +364,22 @@ class Player(AnimatedSprite):
             self.is_dead = False
             self.rect.x = 100
             self.rect.y = GROUND_Y - self.rect.height
+            
+            # 重置所有状态
+            self.is_attacking = False
+            self.attack_type = None
+            self.attack_frame = 0
+            self.attack_animation_timer = 0.0
+            self.attack_timeout = 0
+            self.combo_count = 0
+            self.combo_timer = 0
+            self.last_attack_type = None
+            
             self.set_animation('idle')
     
     def on_animation_finish(self):
         """动画完成回调"""
         if self.current_animation == 'death':
-            # 死亡动画完成后检查是否可以重生
             pass
         elif self.current_animation == 'hit':
             self.is_hurt = False
