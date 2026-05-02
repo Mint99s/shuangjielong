@@ -349,11 +349,18 @@ class LevelManager:
         
         # 显示关卡文字
         if self.transition_timer < 60:
-            from ui_system import UISystem
-            # 临时创建字体
-            try:
-                font = pygame.font.SysFont('arial', 64, bold=True)
-            except:
+            # 尝试使用支持中文的字体
+            chinese_fonts = ['microsoftyahei', 'simhei', 'simsun', 'msyh', 'arial']
+            font = None
+            
+            for font_name in chinese_fonts:
+                try:
+                    font = pygame.font.SysFont(font_name, 64, bold=True)
+                    break
+                except:
+                    continue
+            
+            if font is None:
                 font = pygame.font.Font(None, 64)
             
             level_text = font.render(f"第 {self.current_level_num} 关", True, WHITE)

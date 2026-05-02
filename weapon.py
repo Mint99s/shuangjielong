@@ -3,6 +3,7 @@
 
 import pygame
 import random
+import math
 from config import *
 
 class Weapon(pygame.sprite.Sprite):
@@ -61,7 +62,7 @@ class Weapon(pygame.sprite.Sprite):
         # 上下浮动效果
         if self.on_ground:
             self.bob_timer += 0.1
-            self.bob_offset = int(pygame.math.sin(self.bob_timer) * 3)
+            self.bob_offset = int(math.sin(self.bob_timer) * 3)
         
         # 闪烁效果
         self.glow_timer += 0.1

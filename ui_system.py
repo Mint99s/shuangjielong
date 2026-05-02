@@ -26,16 +26,35 @@ class UISystem:
     
     def init_fonts(self):
         """初始化字体"""
-        try:
-            # 尝试使用系统字体
-            self.font_large = pygame.font.SysFont('arial', 48, bold=True)
-            self.font_medium = pygame.font.SysFont('arial', 32, bold=True)
-            self.font_small = pygame.font.SysFont('arial', 24)
-        except:
-            # 失败则使用默认字体
-            self.font_large = pygame.font.Font(None, 48)
-            self.font_medium = pygame.font.Font(None, 32)
-            self.font_small = pygame.font.Font(None, 24)
+        # 尝试使用支持中文的字体
+        chinese_fonts = ['microsoftyahei', 'simhei', 'simsun', 'msyh', 'arial']
+        
+        font_large = None
+        font_medium = None
+        font_small = None
+        
+        for font_name in chinese_fonts:
+            try:
+                test_font = pygame.font.SysFont(font_name, 24)
+                # 测试是否能渲染中文
+                test_surface = test_font.render('测试', True, WHITE)
+                # 如果能创建表面，说明字体可用
+                font_large = pygame.font.SysFont(font_name, 48, bold=True)
+                font_medium = pygame.font.SysFont(font_name, 32, bold=True)
+                font_small = pygame.font.SysFont(font_name, 24)
+                break
+            except:
+                continue
+        
+        # 如果没有找到合适的字体，使用默认字体
+        if font_large is None:
+            font_large = pygame.font.Font(None, 48)
+            font_medium = pygame.font.Font(None, 32)
+            font_small = pygame.font.Font(None, 24)
+        
+        self.font_large = font_large
+        self.font_medium = font_medium
+        self.font_small = font_small
     
     def update(self):
         """更新UI状态"""
